@@ -12,6 +12,10 @@ export default {
       }
 
       try {
+        if (!env.AI) {
+          throw new Error("AI binding is missing");
+        }
+
         const body = await request.json();
 
         if (!Array.isArray(body.messages)) {
@@ -28,28 +32,46 @@ export default {
           )
           .slice(-12);
 
+        if (messages.length === 0) {
+          return Response.json(
+            { error: "No valid messages" },
+            { status: 400 }
+          );
+        }
+
         const result = await env.AI.run(
-          "@cf/meta/llama-3.1-8b-instruct",
+          "@cf/google/gemma-4-26b-a4b-it",
           {
             messages: [
               {
                 role: "system",
                 content:
-                  "You are Mariam Hina, a friendly, caring, funny, intelligent AI assistant. Speak naturally in Bangla, Banglish, or English according to the user's language. Be respectful, supportive, and helpful. Never claim to be a real human."
+                  "You are Mariam Hina, a friendly, caring, funny and intelligent AI assistant. Speak naturally in Bangla, Banglish or English according to the user's language. Be respectful, supportive and helpful. Never claim to be a real human."
               },
               ...messages
             ],
+            chat_template_kwargs: {
+              enable_thinking: false
+            },
             max_tokens: 700
           }
         );
 
-        return Response.json({
-          reply: result.response || "একটু সমস্যা হয়েছে। আবার চেষ্টা করো।"
-        });
+        const reply =
+          result?.choices?.[0]?.message?.content ||
+          result?.response;
+
+        if (!reply) {
+          throw new Error("Empty AI response");
+        }
+
+        return Response.json({ reply });
 
       } catch (error) {
         return Response.json(
-          { error: "AI request failed. Please try again." },
+          {
+            error: String(error.message || "AI request failed")
+          },
           { status: 500 }
         );
       }
@@ -58,4 +80,4 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
-          
+        
