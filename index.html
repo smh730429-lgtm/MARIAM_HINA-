@@ -10,9 +10,7 @@
 <title>Mariam Hina</title>
 
 <style>
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -34,7 +32,7 @@ header {
   padding: 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   background: #21162e;
   border-bottom: 1px solid #392747;
 }
@@ -49,9 +47,7 @@ header {
   background: linear-gradient(135deg,#e5b5ff,#8651c9);
 }
 
-.headtext {
-  flex: 1;
-}
+.headtext { flex: 1; min-width: 0; }
 
 .headtext h2 {
   margin: 0;
@@ -70,6 +66,11 @@ header {
   color: #eee;
   border-radius: 10px;
   padding: 9px;
+  font-size: 12px;
+}
+
+.notify {
+  background: #8050b8;
 }
 
 .chat {
@@ -129,9 +130,7 @@ input {
   outline: none;
 }
 
-input::placeholder {
-  color: #b9a5c9;
-}
+input::placeholder { color: #b9a5c9; }
 
 .send {
   height: 46px;
@@ -143,9 +142,7 @@ input::placeholder {
   font-size: 20px;
 }
 
-.send:disabled {
-  opacity: 0.5;
-}
+.send:disabled { opacity: 0.5; }
 
 .note {
   text-align: center;
@@ -158,7 +155,6 @@ input::placeholder {
 </head>
 
 <body>
-
 <div class="app">
 
 <header>
@@ -169,25 +165,23 @@ input::placeholder {
     <div class="status">● Personal AI Assistant</div>
   </div>
 
+  <button class="clear notify" id="notifyButton"
+    onclick="enableNotifications()">🔔 Notify</button>
+
   <button class="clear" onclick="clearChat()">Clear</button>
 </header>
-<button class="clear" onclick="enableNotifications()">🔔 Notify</button>
+
 <div class="chat" id="chat">
   <div class="welcome">— YOUR PERSONAL AI SPACE —</div>
 </div>
 
 <footer>
-  <input
-    id="message"
+  <input id="message"
     placeholder="Message Mariam Hina..."
-    autocomplete="off"
-  >
+    autocomplete="off">
 
-  <button
-    class="send"
-    id="sendButton"
-    onclick="send()"
-  >➤</button>
+  <button class="send" id="sendButton"
+    onclick="send()">➤</button>
 </footer>
 
 <div class="note">
@@ -200,6 +194,10 @@ input::placeholder {
 const chat = document.getElementById("chat");
 const input = document.getElementById("message");
 const sendButton = document.getElementById("sendButton");
+const notifyButton = document.getElementById("notifyButton");
+
+const VAPID_PUBLIC_KEY =
+"BAPjlTMuFbd6IzP31IRl2BMbHllbKGL-wWVmll-owhy-1s5ij4wTQygHTP6hoUZOVbqgxN3GEubUFyoONWIG6ec";
 
 let history = [];
 let sending = false;
@@ -209,9 +207,7 @@ try {
     localStorage.getItem("mariam_history") || "[]"
   );
 
-  if (!Array.isArray(history)) {
-    history = [];
-  }
+  if (!Array.isArray(history)) history = [];
 } catch (error) {
   history = [];
 }
@@ -227,18 +223,12 @@ function save() {
 
 function addBubble(text, type, store = true) {
   const el = document.createElement("div");
-
   el.className = "msg " + type;
   el.textContent = text;
-
   chat.appendChild(el);
 
   if (store) {
-    history.push({
-      text: text,
-      type: type
-    });
-
+    history.push({ text, type });
     save();
   }
 
@@ -258,56 +248,130 @@ function draw() {
     return;
   }
 
-  history.forEach(function(item) {
+  history.forEach(item => {
     addBubble(item.text, item.type, false);
   });
 
   chat.scrollTop = chat.scrollHeight;
 }
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat(
+    (4 - base64String.length % 4) % 4
+  );
+
+  const base64 = (base64String + padding)
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+
+  const raw = atob(base64);
+  const output = new Uint8Array(raw.length);
+
+  for (let i = 0; i < raw.length; ++i) {
+    output[i] = raw.charCodeAt(i);
+  }
+
+  return output;
+}
+
+async function enableNotifications() {
+  try {
+    if (!("serviceWorker" in navigator) ||
+        !("PushManager" in window) ||
+        !("Notification" in window)) {
+      alert("এই Browser-এ Push Notification Support নেই।");
+      return;
+    }
+
+    if (Notification.permission === "denied") {
+      alert("Browser Settings থেকে Notification অনুমতি চালু করতে হবে।");
+      return;
+    }
+
+    notifyButton.disabled = true;
+    notifyButton.textContent = "Please wait...";
+
+    const permission = await Notification.requestPermission();
+
+    if (permission !== "granted") {
+      throw new Error("Notification permission দেওয়া হয়নি।");
+    }
+
+    const registration = await navigator.serviceWorker.ready;
+
+    let subscription =
+      await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey:
+          urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+
+    const response = await fetch("/api/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        subscription: subscription
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "Subscription failed");
+    }
+
+    notifyButton.textContent = "🔔 Enabled";
+    alert("Notification Subscription সফল হয়েছে! 🌸");
+
+  } catch (error) {
+    alert("সমস্যা হয়েছে: " + error.message);
+    notifyButton.textContent = "🔔 Notify";
+
+  } finally {
+    notifyButton.disabled = false;
+  }
+}
+
 async function send() {
   const value = input.value.trim();
 
-  if (!value || sending) {
-    return;
-  }
+  if (!value || sending) return;
 
   sending = true;
   sendButton.disabled = true;
   input.disabled = true;
 
   addBubble(value, "user");
-
   input.value = "";
 
   try {
     const messages = history
       .slice(-12)
-      .map(function(item) {
-        return {
-          role: item.type === "user"
-            ? "user"
-            : "assistant",
-          content: item.text
-        };
-      });
+      .map(item => ({
+        role: item.type === "user"
+          ? "user"
+          : "assistant",
+        content: item.text
+      }));
 
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({
-        messages: messages
-      })
+      body: JSON.stringify({ messages })
     });
 
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(
-        data.error || "AI request failed"
-      );
+      throw new Error(data.error || "AI request failed");
     }
 
     if (!data.reply) {
@@ -331,16 +395,14 @@ async function send() {
 }
 
 function clearChat() {
-  if (!confirm("সব Chat History মুছে ফেলবে?")) {
-    return;
-  }
+  if (!confirm("সব Chat History মুছে ফেলবে?")) return;
 
   history = [];
   save();
   draw();
 }
 
-input.addEventListener("keydown", function(event) {
+input.addEventListener("keydown", event => {
   if (event.key === "Enter") {
     event.preventDefault();
     send();
@@ -350,14 +412,14 @@ input.addEventListener("keydown", function(event) {
 draw();
 
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function() {
+  window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("./sw.js")
-      .catch(function() {});
+      .catch(error => console.error(error));
   });
 }
 </script>
 
 </body>
-   </html>
- 
+                                                     </html>
+  
