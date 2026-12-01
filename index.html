@@ -72,12 +72,10 @@ async function send() {
   input.disabled = true;
 
   try {
-    const messages = history
-      .slice(-12)
-      .map(item => ({
-        role: item.type === "user" ? "user" : "assistant",
-        content: item.text
-      }));
+    const messages = history.slice(-12).map(item => ({
+      role: item.type === "user" ? "user" : "assistant",
+      content: item.text
+    }));
 
     const response = await fetch("/api/chat", {
       method: "POST",
@@ -86,18 +84,11 @@ async function send() {
     });
 
     const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "AI request failed");
-    }
+    if (!response.ok) throw new Error(data.error);
 
     addBubble(data.reply, "bot");
-
   } catch (error) {
-    addBubble(
-      "দুঃখিত! AI-এর সঙ্গে সংযোগ হচ্ছে না। একটু পরে আবার চেষ্টা করো।",
-      "bot"
-    );
+    addBubble("AI connection error. Please try again.", "bot");
   } finally {
     sending = false;
     input.disabled = false;
