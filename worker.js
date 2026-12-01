@@ -17,8 +17,8 @@ async function sendProactiveMessage(env) {
       await env.KV_BINDING.get("last_proactive_push") || 0
     );
 
-    // অন্তত ২০ ঘণ্টা বিরতি
-    if (now - lastSent < 20 * 60 * 60 * 1000) return;
+    // অন্তত ৩ ঘণ্টা বিরতি
+    if (now - lastSent < 3 * 60 * 60 * 1000) return;
 
     // বাংলাদেশ সময় সকাল ৯টা থেকে রাত ৯টার মধ্যে
     const hour = Number(
