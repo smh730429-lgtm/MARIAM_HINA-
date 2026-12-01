@@ -10,5 +10,11 @@
   },
   "ai": {
     "binding": "AI"
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KV_BINDING",
+      "id": "e271bcb4d8764f2b84a76b1d17f3804a"
+    }
+  ]
 }
