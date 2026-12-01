@@ -3,6 +3,50 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/api/subscribe") {
+      if (request.method !== "POST") {
+        return Response.json(
+          { error: "POST required" },
+          { status: 405 }
+        );
+      }
+
+      try {
+        if (!env.KV_BINDING) {
+          throw new Error("KV binding is missing");
+        }
+
+        const body = await request.json();
+        const sub = body.subscription;
+
+        if (
+          !sub ||
+          typeof sub.endpoint !== "string" ||
+          !sub.endpoint.startsWith("https://") ||
+          !sub.keys?.p256dh ||
+          !sub.keys?.auth
+        ) {
+          return Response.json(
+            { error: "Invalid subscription" },
+            { status: 400 }
+          );
+        }
+
+        await env.KV_BINDING.put(
+          "push_subscription",
+          JSON.stringify(sub)
+        );
+
+        return Response.json({ success: true });
+
+      } catch (error) {
+        return Response.json(
+          { error: String(error.message || "Subscription failed") },
+          { status: 500 }
+        );
+      }
+    }
+
     if (url.pathname === "/api/chat") {
       if (request.method !== "POST") {
         return Response.json(
@@ -80,4 +124,4 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
-        
+          
