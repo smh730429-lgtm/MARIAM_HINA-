@@ -60,18 +60,51 @@ function draw(){
  history.forEach(item=>addBubble(item.text,item.type,false));chat.scrollTop=chat.scrollHeight;
 }
 function send(){
- const value=input.value.trim();if(!value)return;addBubble(value,"user");input.value="";
- setTimeout(()=>{
-  const m=value.toLowerCase();let reply;
-  if(/hello|hi|hey|হাই|হ্যালো/.test(m))reply="Hello! 🌸 কেমন আছো? আজ কী নিয়ে কথা বলবে?";
-  else if(/কেমন|how are you/.test(m))reply="আমি ভালো আছি! 😊 তোমার দিনটা কেমন যাচ্ছে?";
-  else if(/নাম|your name/.test(m))reply="আমার নাম Mariam Hina! 🌸";
-  else if(/ধন্যবাদ|thanks/.test(m))reply="You're welcome! 💜";
-  else if(/মন খারাপ|sad|খারাপ লাগ/.test(m))reply="কী হয়েছে? চাইলে বলতে পারো। আমি মন দিয়ে শুনছি। 💜";
-  else reply="তোমার কথাটা বুঝেছি। 😊 আমি এখন Demo Mode-এ আছি, তাই সব প্রশ্নের আসল AI উত্তর দিতে পারছি না।";
-  addBubble(reply,"bot");
- },450);
-}
+let sending = false;
+
+async function send() {
+  const value = input.value.trim();
+  if (!value || sending) return;
+
+  sending = true;
+  addBubble(value, "user");
+  input.value = "";
+  input.disabled = true;
+
+  try {
+    const messages = history
+      .slice(-12)
+      .map(item => ({
+        role: item.type === "user" ? "user" : "assistant",
+        content: item.text
+      }));
+
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "AI request failed");
+    }
+
+    addBubble(data.reply, "bot");
+
+  } catch (error) {
+    addBubble(
+      "দুঃখিত! AI-এর সঙ্গে সংযোগ হচ্ছে না। একটু পরে আবার চেষ্টা করো।",
+      "bot"
+    );
+  } finally {
+    sending = false;
+    input.disabled = false;
+    input.focus();
+  }
+ }
+ 
 function clearChat(){if(!confirm("সব Chat History মুছে ফেলবে?"))return;history=[];save();draw();}
 input.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
 draw();
