@@ -419,14 +419,6 @@ input.addEventListener("input", () => {
     Math.min(input.scrollHeight, 120) + "px";
 });
 
-function clearChat() {
-  if (!confirm("সব Chat History মুছে ফেলবে?")) return;
-
-  history = [];
-  save();
-  draw();
-}
-
 draw();
 
 if ("serviceWorker" in navigator) {
@@ -439,5 +431,4 @@ if ("serviceWorker" in navigator) {
 </script>
 
 </body>
-  </html>
-  
+    </html>
