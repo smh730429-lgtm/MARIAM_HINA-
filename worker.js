@@ -1,6 +1,7 @@
 
 import { buildPushPayload } from "@block65/webcrypto-web-push";
 
+// Send push notification
 async function sendPush(env, subscription, title, body) {
   const payload = await buildPushPayload(
     {
@@ -31,6 +32,7 @@ async function sendPush(env, subscription, title, body) {
   }
 }
 
+// Existing proactive notification
 async function sendProactiveMessage(env) {
   try {
     if (!env.KV_BINDING || !env.AI) return;
@@ -62,11 +64,13 @@ async function sendProactiveMessage(env) {
     const result = await env.AI.run(
       "@cf/google/gemma-4-26b-a4b-it",
       {
-        messages: [{
-          role: "system",
-          content:
-            "Write one short, friendly Bangla check-in notification. Be warm and occasionally funny. Never guilt-trip or pressure the user. Return only the notification text."
-        }],
+        messages: [
+          {
+            role: "system",
+            content:
+              "Write one short, friendly Bangla check-in notification. Be warm, natural and occasionally funny. Never guilt-trip, pressure, or claim human feelings. Return only the notification text."
+          }
+        ],
         max_tokens: 90,
         chat_template_kwargs: {
           enable_thinking: false
@@ -97,6 +101,7 @@ async function sendProactiveMessage(env) {
   }
 }
 
+// Process scheduled reminders
 async function processReminders(env) {
   try {
     if (!env.KV_BINDING) return;
@@ -108,24 +113,19 @@ async function processReminders(env) {
 
     const subscription = JSON.parse(subscriptionText);
 
-    const remindersText =
+    const reminderText =
       await env.KV_BINDING.get("smart_reminders");
 
-    if (!remindersText) return;
+    if (!reminderText) return;
 
-    let reminders = JSON.parse(remindersText);
-
+    const reminders = JSON.parse(reminderText);
     if (!Array.isArray(reminders)) return;
 
     const now = Date.now();
     const remaining = [];
 
     for (const reminder of reminders) {
-      if (!reminder || !Number.isFinite(reminder.dueAt)) {
-        continue;
-      }
-
-      if (reminder.dueAt > now) {
+      if (!reminder.dueAt || reminder.dueAt > now) {
         remaining.push(reminder);
         continue;
       }
@@ -138,7 +138,7 @@ async function processReminders(env) {
           reminder.message
         );
       } catch (error) {
-        console.error("Reminder delivery error:", error);
+        console.error("Reminder push error:", error);
         remaining.push(reminder);
       }
     }
@@ -157,6 +157,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    // Save push subscription
     if (url.pathname === "/api/subscribe") {
       if (request.method !== "POST") {
         return Response.json(
@@ -201,6 +202,7 @@ export default {
       }
     }
 
+    // Create a smart reminder
     if (url.pathname === "/api/reminder") {
       if (request.method !== "POST") {
         return Response.json(
@@ -209,23 +211,23 @@ export default {
         );
       }
 
-      if (request.headers.get("Origin") !== url.origin) {
-        return Response.json(
-          { error: "Invalid origin" },
-          { status: 403 }
-        );
-      }
-
       try {
+        const origin = request.headers.get("Origin");
+
+        if (origin && origin !== url.origin) {
+          return Response.json(
+            { error: "Invalid origin" },
+            { status: 403 }
+          );
+        }
+
         if (!env.KV_BINDING) {
           throw new Error("KV binding is missing");
         }
 
         const body = await request.json();
         const minutes = Number(body.minutes);
-        const message = String(
-          body.message || "তোমার রিমাইন্ডারের সময় হয়েছে! 🌸"
-        ).trim();
+        const message = String(body.message || "").trim();
 
         if (
           !Number.isInteger(minutes) ||
@@ -240,23 +242,17 @@ export default {
 
         if (!message || message.length > 200) {
           return Response.json(
-            { error: "Message must be 1–200 characters" },
+            { error: "Message must be 1 to 200 characters" },
             { status: 400 }
           );
         }
 
-        const remindersText =
-          await env.KV_BINDING.get("smart_reminders");
+        const reminders = JSON.parse(
+          await env.KV_BINDING.get("smart_reminders") || "[]"
+        );
 
-        const reminders = remindersText
-          ? JSON.parse(remindersText)
-          : [];
-
-        if (!Array.isArray(reminders) || reminders.length >= 50) {
-          return Response.json(
-            { error: "Reminder limit reached" },
-            { status: 400 }
-          );
+        if (!Array.isArray(reminders)) {
+          throw new Error("Invalid reminder storage");
         }
 
         const reminder = {
@@ -279,12 +275,13 @@ export default {
 
       } catch (error) {
         return Response.json(
-          { error: String(error.message || "Reminder creation failed") },
+          { error: String(error.message || "Reminder failed") },
           { status: 500 }
         );
       }
     }
 
+    // Chat AI
     if (url.pathname === "/api/chat") {
       if (request.method !== "POST") {
         return Response.json(
