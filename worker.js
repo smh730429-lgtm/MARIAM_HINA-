@@ -32,7 +32,6 @@ async function sendProactiveMessage(env) {
     if (hour < 9 || hour >= 21) return;
 
     // প্রতিবার পাঠাবে না; সময়টি কিছুটা অনির্দিষ্ট থাকবে
-    if (Math.random() > 0.12) return;
 
     const result = await env.AI.run(
       "@cf/google/gemma-4-26b-a4b-it",
