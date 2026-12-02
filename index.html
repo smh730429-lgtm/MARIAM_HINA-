@@ -379,6 +379,84 @@ async function enableNotifications() {
   }
 }
 
+// Convert Bangla digits to English digits
+function normalizeDigits(value) {
+  const banglaDigits = "০১২৩৪৫৬৭৮৯";
+
+  return value.replace(/[০-৯]/g, digit =>
+    String(banglaDigits.indexOf(digit))
+  );
+}
+
+// Detect supported reminder requests
+function parseReminderRequest(value) {
+  const text = normalizeDigits(value.toLowerCase());
+
+  const hasReminderIntent =
+    /(remind|reminder|notify|notification|mone koriye|মনে করিয়ে|মনে করিয়ে|মেসেজ|msg|msz|message)/i
+      .test(text);
+
+  const hasFutureWord =
+    /(por|pore|later|after|পরে|পর)/i.test(text);
+
+  if (!hasReminderIntent || !hasFutureWord) {
+    return null;
+  }
+
+  const match = text.match(
+    /(\d+)\s*(minutes?|mins?|m|মিনিট|hours?|hrs?|h|ঘণ্টা|ঘন্টা|days?|d|দিন)/i
+  );
+
+  if (!match) return null;
+
+  const amount = Number(match[1]);
+  const unit = match[2].toLowerCase();
+
+  if (!Number.isInteger(amount) || amount < 1) {
+    return null;
+  }
+
+  let minutes;
+
+  if (/^(m|min|mins|minute|minutes|মিনিট)$/.test(unit)) {
+    minutes = amount;
+  } else if (
+    /^(h|hr|hrs|hour|hours|ঘণ্টা|ঘন্টা)$/.test(unit)
+  ) {
+    minutes = amount * 60;
+  } else {
+    minutes = amount * 1440;
+  }
+
+  if (minutes < 1 || minutes > 43200) {
+    return null;
+  }
+
+  return { minutes };
+}
+
+// Create reminder through Worker API
+async function createReminder(minutes) {
+  const response = await fetch("/api/reminder", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      minutes,
+      message: "⏰ তোমার রিমাইন্ডারের সময় হয়েছে! 🌸"
+    })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || "Reminder তৈরি করা যায়নি");
+  }
+
+  return data;
+}
+
 async function send() {
   const value = input.value.trim();
 
@@ -393,6 +471,45 @@ async function send() {
   input.style.height = "46px";
 
   try {
+    // Check if the message is a reminder request
+    const reminder = parseReminderRequest(value);
+
+    if (reminder) {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription =
+        await registration.pushManager.getSubscription();
+
+      if (!subscription) {
+        throw new Error(
+          "আগে 🔔 Notify চালু করো, তারপর Reminder তৈরি করতে পারবে।"
+        );
+      }
+
+      await createReminder(reminder.minutes);
+
+      let timeText;
+
+      if (reminder.minutes < 60) {
+        timeText = reminder.minutes + " মিনিট";
+      } else if (reminder.minutes % 60 === 0 &&
+                 reminder.minutes < 1440) {
+        timeText = (reminder.minutes / 60) + " ঘণ্টা";
+      } else if (reminder.minutes % 1440 === 0) {
+        timeText = (reminder.minutes / 1440) + " দিন";
+      } else {
+        timeText = reminder.minutes + " মিনিট";
+      }
+
+      addBubble(
+        "ঠিক আছে! 🌸 " + timeText +
+        " পর তোমাকে Notification পাঠাবো।",
+        "bot"
+      );
+
+      return;
+    }
+
+    // Normal AI chat
     const messages = history
       .slice(-12)
       .map(item => ({
@@ -424,7 +541,7 @@ async function send() {
 
   } catch (error) {
     addBubble(
-      "দুঃখিত! AI-এর সঙ্গে সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করো।",
+      "দুঃখিত! " + error.message,
       "bot"
     );
 
@@ -444,8 +561,8 @@ function clearChat() {
   draw();
 }
 
-// Enter = নতুন লাইন
-// Send button = মেসেজ পাঠানো
+// Enter = new line
+// Send button = send message
 input.addEventListener("input", () => {
   input.style.height = "46px";
   input.style.height =
